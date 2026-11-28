@@ -1,0 +1,69 @@
+name: cinema-study
+x-app: &app
+  image: cinema-study-airflow:1
+  build: .
+  working_dir: /work
+  environment:
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_FOLDER: /work/dags
+    SPARK_LOCAL_IP: 127.0.0.1
+    AWS_ACCESS_KEY_ID: cinema
+    AWS_SECRET_ACCESS_KEY: password
+    AWS_DEFAULT_REGION: us-east-1
+  volumes:
+    - .:/work:ro
+    - airflow-home:/opt/airflow
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - broker:/var/lib/kafka/data
+  ch:
+    image: clickhouse/clickhouse-server:25.3.6.56
+    environment:
+      CLICKHOUSE_USER: student
+      CLICKHOUSE_PASSWORD: cinema
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+  s3:
+    image: rustfs/rustfs:1.0.4
+    pull_policy: never
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_ACCESS_KEY: cinema
+      RUSTFS_SECRET_KEY: password
+      RUSTFS_OBS_LOG_DIRECTORY: /tmp/rustfs-logs
+    ports:
+      - "127.0.0.1:19101:9001"
+    volumes:
+      - objects:/data
+  airflow:
+    <<: *app
+    command: standalone
+    ports:
+      - "127.0.0.1:18180:8080"
+  archive:
+    <<: *app
+    entrypoint: [python, -u, /work/archive.py]
+    restart: on-failure
+
+volumes:
+  broker:
+  clickhouse:
+  objects:
+  airflow-home:
