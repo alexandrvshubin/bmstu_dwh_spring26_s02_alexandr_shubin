@@ -1,0 +1,90 @@
+name: shubin-dwh13
+
+x-server: &server
+  image: clickhouse/clickhouse-server:25.8
+  environment:
+    CLICKHOUSE_SKIP_USER_SETUP: "1"
+    CLICKHOUSE_DO_NOT_CHOWN: "1"
+  depends_on: [keeper]
+  ulimits:
+    nofile: {soft: 262144, hard: 262144}
+  healthcheck:
+    test: ["CMD", "clickhouse-client", "--password", "homework", "--query", "SELECT 1"]
+    interval: 3s
+    timeout: 5s
+    retries: 60
+
+x-common-volumes:
+  - &cluster ./config/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+  - &users ./config/users.xml:/etc/clickhouse-server/users.d/homework.xml:ro
+  - &data ./data:/var/lib/clickhouse/user_files:ro
+
+services:
+  keeper:
+    image: clickhouse/clickhouse-keeper:25.8
+    volumes:
+      - ./config/keeper.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - keeper-data:/var/lib/clickhouse/coordination
+
+  ch11:
+    <<: *server
+    hostname: ch11
+    volumes:
+      - *cluster
+      - *users
+      - *data
+      - ./config/ch11.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ch11-data:/var/lib/clickhouse
+
+  ch12:
+    <<: *server
+    hostname: ch12
+    volumes:
+      - *cluster
+      - *users
+      - *data
+      - ./config/ch12.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ch12-data:/var/lib/clickhouse
+
+  ch21:
+    <<: *server
+    hostname: ch21
+    volumes:
+      - *cluster
+      - *users
+      - *data
+      - ./config/ch21.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ch21-data:/var/lib/clickhouse
+
+  ch22:
+    <<: *server
+    hostname: ch22
+    volumes:
+      - *cluster
+      - *users
+      - *data
+      - ./config/ch22.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ch22-data:/var/lib/clickhouse
+
+  notebook:
+    build: .
+    environment:
+      CLICKHOUSE_HOST: ch11
+      CLICKHOUSE_ARCHIVED_EVENTS: "1"
+      PIP_ROOT_USER_ACTION: ignore
+    ports:
+      - "127.0.0.1::8888"
+    volumes:
+      - ./notebook:/work
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8888/api', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  keeper-data:
+  ch11-data:
+  ch12-data:
+  ch21-data:
+  ch22-data:
